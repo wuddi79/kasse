@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Weihnachtsmarkt Kasse</title>
+<meta name="claude:search" content="Kassensystem für fünf Weihnachtsmarkt-Stände. Produkte antippen, Rückgeld berechnen, Verkäufe speichern und am Tagesende eine Schlussrechnung nach Kategorien mit Kassensturz ansehen. Registrierkasse, POS, Adventsmarkt, Glühweinstand.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Kategorien als farbige Kacheln; Bon rechts (breit) bzw. unten fest (Handy) */
+:root{--bg:#141011;--card:#2a2224;--fg:#f6eee8;--mut:#b6a8a4;--line:#4a3d40;--accent:#f0c060;--on:#241a05;--bad:#ff8d85;--good:#85d89c;
+--hot:#e0646c;--cold:#6cb4dd;--shot:#bd93da;--food:#e4b04e;--waffle:#e8895a;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 14px;touch-action:manipulation}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+button.prim{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+.wrap{max-width:1100px;margin:0 auto;padding-block:12px 24px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px}
+h1{font:700 20px/1.2 Georgia,serif;margin:0}
+h1 span{color:var(--accent)}
+nav{display:flex;gap:6px}
+nav button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:700}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.07em;color:var(--mut);margin:16px 0 8px}
+.pos{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.prod{position:relative;text-align:left;min-height:84px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;border:2px solid var(--c);padding:9px 10px;user-select:none;-webkit-user-select:none}
+.prod:active{transform:scale(.97)}
+.prod b{font-size:15px;line-height:1.25}
+.prod small{display:block;color:var(--mut);font-weight:400}
+.prod .pr{font-weight:700;color:var(--c);font-size:16px}
+.stands{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.stands button{padding:9px 4px;line-height:1.25}
+.stands small{display:block;font-size:11px;opacity:.8}
+.stands button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:700}
+.tile{display:flex;flex-direction:column;gap:4px;min-width:0}
+.tile .prod{flex:1}
+.minus{border:2px solid var(--c);color:var(--c);font-size:24px;font-weight:800;line-height:1;padding:0;height:40px;touch-action:manipulation}
+.badge{position:absolute;right:6px;bottom:6px;min-width:26px;height:26px;border-radius:13px;background:var(--c);color:var(--card);font-weight:800;display:grid;place-items:center;padding:0 6px}
+.bon{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;position:sticky;top:calc(env(safe-area-inset-top,0px) + 8px);max-height:calc(100vh - 24px);overflow:auto;margin-top:16px}
+.line{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px dashed var(--line)}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:34px;height:34px;padding:0;font-weight:700}
+.sum{display:flex;justify-content:space-between;align-items:baseline;margin:12px 0 8px}
+.sum strong{font-size:30px}
+.cash{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.cash button[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent)}
+.field{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;max-width:100%}
+input.money{width:120px;text-align:right}
+.change{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0;font-size:17px}
+.change strong{font-size:26px}
+.neg{color:var(--bad)}.ok{color:var(--good)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row>*{flex:1 1 auto}
+.muted{color:var(--mut)}
+.mbar{display:none}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:8px}
+.stat,.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.stat strong{display:block;font-size:24px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse}
+th,td{padding:7px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left;white-space:normal}
+th{font-size:12px;color:var(--mut);font-weight:600}
+tr.tot td{font-weight:800;border-bottom:0}
+.cat-h{color:var(--c);margin:0 0 4px;font-size:16px}
+.stack{display:flex;flex-direction:column;gap:10px}
+details summary{cursor:pointer;font-weight:700}
+.storno td{text-decoration:line-through;color:var(--mut)}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:20px;z-index:30}
+.modal>div{background:var(--card);border-radius:14px;padding:18px;max-width:380px;width:100%}
+.toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 10px);background:var(--fg);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:700;z-index:40;width:max-content;max-width:92vw}
+.item{display:grid;grid-template-columns:minmax(0,1fr) 84px 44px;gap:6px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.item .sub{grid-column:1/-1;font-size:13px}
+.item input,.addrow input{min-width:0;width:100%}
+.addrow{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.addrow input{flex:1 1 150px;width:auto}
+.addrow input.price{flex:0 1 90px}
+.grow{flex:1;min-width:0}
+#viewAdm{max-width:640px}
+.stands button{overflow-wrap:anywhere}
+.warn{border-color:var(--bad);color:var(--bad);font-weight:600;margin-top:8px}
+@media (max-width:820px){
+ .pos{display:block}
+ .wrap.selling{padding-bottom:110px}
+ .bon{position:fixed;inset:auto 0 0 0;border-radius:16px 16px 0 0;max-height:86%;z-index:20;margin:0;display:none;padding-bottom:calc(14px + env(safe-area-inset-bottom,0px))}
+ .bon.open{display:block;box-shadow:0 -10px 40px rgba(0,0,0,.45)}
+ .mbar{display:flex;position:fixed;inset:auto 0 0 0;gap:10px;align-items:center;justify-content:space-between;background:var(--card);border-top:1px solid var(--line);z-index:15;padding-block:10px calc(10px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+ .mbar strong{font-size:26px}
+ .mbar button{padding:14px 22px}
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:821px){.close-bon{display:none}}
+@media print{
+ :root,:root[data-theme]{color-scheme:light;--bg:#fff;--card:#fff;--fg:#000;--mut:#444;--line:#bbb;--hot:#000;--cold:#000;--shot:#000;--food:#000;--waffle:#000;--good:#000;--bad:#000}
+ nav,.noprint,.mbar,.toast{display:none!important}
+ .panel,.stat{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+
+<div class="wrap selling" id="wrap">
+<header>
+ <h1>Weihnachtsmarkt <span>Kasse</span></h1>
+ <nav role="tablist">
+  <button id="tabPos" role="tab" aria-selected="true">Kasse</button>
+  <button id="tabRep" role="tab" aria-selected="false">Schlussrechnung</button>
+  <button id="tabAdm" role="tab" aria-selected="false">Admin</button>
+ </nav>
+</header>
+<div class="stands" id="stands" role="tablist" aria-label="Verkaufsstand"></div>
+<div class="panel warn" id="storeWarn" hidden>Achtung: Dieser Browser speichert nichts. Beim Schließen gehen die Verkäufe verloren.</div>
+
+<main id="viewPos" class="pos">
+ <div id="products"></div>
+ <aside class="bon" id="bon" aria-label="Aktueller Bon">
+  <div class="field" style="margin-top:0"><b>Aktueller Bon</b><button class="close-bon" id="closeBon">Weiter wählen</button></div>
+  <div id="lines"></div>
+  <div class="sum"><span>Summe</span><strong id="total"></strong></div>
+  <div class="cash" id="cash"></div>
+  <div class="field"><label for="given">Gegeben (€)</label><input class="money" id="given" inputmode="decimal" autocomplete="off" placeholder="0,00"></div>
+  <div class="change"><span id="changeLabel">Rückgeld</span><strong id="change">–</strong></div>
+  <div class="row"><button id="clear">Bon löschen</button><button class="prim" id="done">Fertig · nächster Kunde</button></div>
+ </aside>
+</main>
+
+<main id="viewRep" hidden></main>
+<main id="viewAdm" hidden></main>
+</div>
+
+<div class="mbar" id="mbar"><div><span class="muted" id="mcount"></span><br><strong id="mtotal"></strong></div><button class="prim" id="openBon">Kassieren</button></div>
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="modal" id="modal" hidden><div role="dialog" aria-modal="true"><p id="mtext"></p><div class="row"><button id="mno">Abbrechen</button><button class="prim" id="myes">Ja</button></div></div></div>
+
+<script>
+(function(){
+let STANDS=[
+ {id:'drinks',name:'Glühwein',cats:[
+  {id:'hot',name:'Heißgetränke',items:[
+   ['gw','Glühwein','0,2 l',350],['gws','Glühwein mit Schuss','Amaretto oder Rum',400],
+   ['ep','Eierpunsch','0,2 l',450],['eps','Eierpunsch mit Sahne','0,2 l',500],
+   ['kp','Kinderpunsch','0,2 l',300],['kps','Kinderpunsch mit Schuss','0,2 l',350],['ka','Heißer Kakao','0,2 l',200],['kas','Kakao mit Schuss','0,2 l',350]]},
+  {id:'cold',name:'Bier & Softdrinks',items:[
+   ['lb',"Pott's Landbier",'0,33 l',300],['lz',"Pott's Leeze",'0,33 l',300],['lza',"Pott's Leeze alkoholfrei",'0,33 l',300],
+   ['ta','Töftes Apfel','',250],['co','Cola','',250],['tw','Töftes Wasser','',250]]},
+  {id:'shot',name:'Eierlikör & Kurze',items:[
+   ['el','Eierlikör im Waffelbecher',"Linderskamp's",200],['hp','Hubertus Pfefferminz','2 cl',200],
+   ['hj','Hubertus Johannisbeere','2 cl',200],['hk','Hubertus Kräuter','2 cl',200]]}]},
+ {id:'food',name:'Fritten',cats:[
+  {id:'food',name:'Speisen',note:'Mayo und Ketchup gratis',items:[
+   ['po','Portion Pommes','',350],['bw',"Berni's Bratwurst",'',400],['cw','Currywurst','',450],['mp','Mantaplatte','',800]]}]},
+ {id:'soup',name:'Suppe',cats:[
+  {id:'food',name:'Suppe',items:[
+   ['s1','Käsesuppe','',600],['s2','Gulaschsuppe','',700],['s3','Erbsensuppe','',600],
+   ['s4','Gyrossuppe','',700],['s5','Ofensuppe','',700],['s6','Mitternachtssuppe','',600],['s7','Kürbissuppe','',500]]}]},
+ {id:'crepes',name:'Crêpes',cats:[
+  {id:'shot',name:'Crêpes',items:[
+   ['c1','Crêpe Zimt & Zucker','',400],['c2','Crêpe Nutella','',600],['c3','Crêpe Kinderriegel','',600],
+   ['c4','Crêpe bunte Streusel','',500],['c5','Crêpe Sahne','',600],['c6','Crêpe Marmelade','',500]]},
+  {id:'waffle',name:'Waffeln',items:[['wf','Waffel','',200],['wfs','Waffel mit Sahne','',250]]}]}
+];
+const DEFAULT=JSON.stringify(STANDS),COLORS=['hot','cold','shot','food','waffle'],START_PW='dcf0309c';
+const hash=s=>{let x=2166136261;for(const ch of 'wm-kasse:'+s)x=Math.imul(x^ch.codePointAt(0),16777619)>>>0;return x.toString(16)};
+const okId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,40}$/.test(v),str=v=>typeof v==='string';
+const validMenu=m=>Array.isArray(m)&&m.length>0&&m.every(s=>s&&okId(s.id)&&str(s.name)&&Array.isArray(s.cats)&&s.cats.every(c=>c&&okId(c.id)&&str(c.name)&&(c.col===undefined||COLORS.includes(c.col))&&(c.note===undefined||str(c.note))&&Array.isArray(c.items)&&c.items.every(i=>Array.isArray(i)&&okId(i[0])&&str(i[1])&&str(i[2])&&Number.isInteger(i[3])&&i[3]>=0)));
+let P={},stand=STANDS[0];
+function rebuild(){P={};STANDS.forEach(s=>s.cats.forEach(c=>c.items.forEach(i=>P[i[0]]={id:i[0],n:i[1],s:i[2],p:i[3],c:c.id})))}
+const $=id=>document.getElementById(id);
+const KEY='weihnachtsmarkt-kasse-v2';
+const eur=c=>(c<0?'−':'')+(Math.abs(c)/100).toLocaleString('de-DE',{minimumFractionDigits:2,maximumFractionDigits:2})+' €';
+const esc=s=>String(s).replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+const parse=t=>{t=String(t).replace(/[€\s]/g,'');if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');if(!t)return null;const v=Number(t);return isFinite(v)&&v>=0?Math.round(v*100):null};
+const day=t=>new Date(t).toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit',year:'numeric'});
+const time=t=>new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+
+const fresh=()=>({cart:{},bons:[],float:'',counted:'',archive:[]});
+const DB={stand:'drinks',s:{},menu:null,pw:''};
+let S=fresh(),canStore=true;
+function load(){try{const r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);if(validMenu(d.menu))STANDS=DB.menu=d.menu;DB.pw=d.pw||'';Object.keys(d.s).forEach(k=>DB.s[k]=Object.assign(fresh(),d.s[k]));DB.stand=d.stand}}catch(e){canStore=false}
+ rebuild();STANDS.forEach(x=>DB.s[x.id]=DB.s[x.id]||fresh());stand=STANDS.find(x=>x.id===DB.stand)||STANDS[0];DB.stand=stand.id;S=DB.s[stand.id]}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));canStore=true}catch(e){canStore=false}$('storeWarn').hidden=canStore}
+
+/* ---------- Kasse ---------- */
+const cartTotal=()=>Object.entries(S.cart).reduce((a,[id,q])=>a+(P[id]?P[id].p*q:0),0);
+function add(id,d){const q=(S.cart[id]||0)+d;if(q>0)S.cart[id]=q;else delete S.cart[id];$('toast').hidden=true;save();renderPos()}
+function buildProducts(){
+ $('products').innerHTML=!stand.cats.length?'<div class="panel" style="margin-top:16px">Hier sind noch keine Artikel angelegt.</div>':stand.cats.map(c=>`<h2>${esc(c.name)}${c.note?' · '+esc(c.note):''}</h2><div class="grid">`+
+  c.items.map(i=>`<div class="tile" style="--c:var(--${c.col||c.id})"><button class="prod" style="--c:var(--${c.col||c.id})" data-id="${i[0]}"><b>${esc(i[1])}${i[2]?`<small>${esc(i[2])}</small>`:''}</b><span class="pr">${eur(i[3])}</span><span class="badge" hidden></span></button><button class="minus" data-minus="${i[0]}" aria-label="${esc(i[1])}: eins weniger">−</button></div>`).join('')+'</div>').join('');
+ $('cash').innerHTML=[5,10,20,50].map(v=>`<button data-v="${v*100}">${v} €</button>`).join('')+'<button data-v="fit">Passend</button><button data-v="">Leeren</button>';
+}
+function renderPos(){
+ const ids=Object.keys(S.cart).filter(id=>P[id]),t=cartTotal(),n=ids.reduce((a,id)=>a+S.cart[id],0);
+ document.querySelectorAll('.prod').forEach(b=>{const q=S.cart[b.dataset.id]||0,s=b.querySelector('.badge');s.textContent=q;s.hidden=!q});
+ document.querySelectorAll('.minus').forEach(b=>b.disabled=!S.cart[b.dataset.minus]);
+ $('lines').innerHTML=ids.length?ids.map(id=>`<div class="line"><span>${esc(P[id].n)}</span><span class="step"><button data-d="-1" data-id="${id}" aria-label="eins weniger">−</button><b>${S.cart[id]}</b><button data-d="1" data-id="${id}" aria-label="eins mehr">+</button></span><span>${eur(P[id].p*S.cart[id])}</span></div>`).join(''):'<p class="muted">Produkt antippen, um zu starten.</p>';
+ $('total').textContent=$('mtotal').textContent=eur(t);
+ $('mcount').textContent=n+' Artikel';
+ $('done').disabled=$('clear').disabled=!n;$('openBon').disabled=!n;
+ if(!n){$('given').value='';$('bon').classList.remove('open')}
+ renderChange();
+}
+function renderChange(){
+ const g=parse($('given').value),t=cartTotal(),el=$('change');
+ el.className='';$('changeLabel').textContent='Rückgeld';
+ if(g===null||!t){el.textContent='–'}
+ else if(g<t){$('changeLabel').textContent='Es fehlen';el.textContent=eur(t-g);el.className='neg'}
+ else{el.textContent=eur(g-t);el.className='ok'}
+ document.querySelectorAll('#cash button').forEach(b=>b.setAttribute('aria-pressed',String(g!==null&&b.dataset.v===String(g))));
+}
+let toastT;
+function toast(m){const e=$('toast');e.textContent=m;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,6000)}
+function book(){
+ const t=cartTotal();if(!t)return;
+ const raw=$('given').value.trim(),g=parse(raw);
+ if(raw&&g===null){toast('Bitte den gegebenen Betrag als Zahl eingeben, z. B. 20 oder 12,50.');return}
+ if(g!==null&&g<t){toast('Es fehlen noch '+eur(t-g));return}
+ const nr=S.bons.length+1;
+ S.bons.push({nr,t:Date.now(),items:Object.entries(S.cart).filter(([id])=>P[id]).map(([id,q])=>({id,n:P[id].n,c:P[id].c,p:P[id].p,q}))});
+ S.cart={};$('given').value='';save();renderPos();
+ toast(g!==null&&g>t?'Gebucht · Rückgeld '+eur(g-t):'Gebucht · '+eur(t));
+}
+
+/* ---------- Schlussrechnung ---------- */
+let shown=-1; /* -1 = laufender Tag, sonst Index im Archiv */
+const current=()=>shown<0?S:S.archive[shown];
+function stats(bons){
+ const live=bons.filter(b=>!b.storno),prod={},hours={};let total=0,units=0;
+ live.forEach(b=>{let s=0;b.items.forEach(i=>{const k=i.id+'@'+i.p;(prod[k]=prod[k]||Object.assign({},i,{q:0})).q+=i.q;s+=i.p*i.q;units+=i.q});total+=s;const h=new Date(b.t).getHours();hours[h]=(hours[h]||0)+s});
+ const order=Object.keys(P);
+ const old=Object.values(prod).some(r=>!stand.cats.some(c=>c.id===r.c));
+ const cats=[...stand.cats,...(old?[{id:'other',name:'Sonstiges'}]:[])].map(c=>{const rows=Object.values(prod).filter(r=>c.id==='other'?!stand.cats.some(k=>k.id===r.c):r.c===c.id).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));return{id:c.id,col:c.col||(c.id==='other'?'food':c.id),name:c.name,rows,q:rows.reduce((a,r)=>a+r.q,0),sum:rows.reduce((a,r)=>a+r.p*r.q,0)}});
+ return{total,units,count:live.length,stornos:bons.length-live.length,cats,hours};
+}
+const bonSum=b=>b.items.reduce((a,i)=>a+i.p*i.q,0);
+const span=bons=>{if(!bons.length)return day(Date.now());const a=day(bons[0].t),b=day(bons[bons.length-1].t);return a===b?a:a+' bis '+b};
+function renderRep(){
+ const D=current(),x=stats(D.bons),el=$('viewRep');
+ const openDetails=el.querySelector('details')?.open;
+ let h='<div class="stack">';
+ if(S.archive.length)h+=`<div class="field noprint"><label for="pick">Anzeigen</label><select id="pick"><option value="-1">Laufender Tag</option>${S.archive.map((a,i)=>`<option value="${i}"${i===shown?' selected':''}>${esc(span(a.bons))} · ${eur(stats(a.bons).total)}</option>`).join('')}</select></div>`;
+ h+=`<h2 style="margin-bottom:0">Schlussrechnung ${esc(stand.name)} · ${esc(span(D.bons))}</h2>`;
+ if(!x.count&&!D.bons.length)h+='<div class="panel">Noch keine Verkäufe. Sobald du an der Kasse „Fertig“ tippst, erscheinen sie hier.</div>';
+ else{
+  h+=`<div class="stats"><div class="stat">Einnahmen gesamt<strong>${eur(x.total)}</strong></div><div class="stat">Verkaufte Artikel<strong>${x.units}</strong></div><div class="stat">Bons<strong>${x.count}</strong>${x.stornos?`<span class="muted">${x.stornos} storniert</span>`:''}</div><div class="stat">Ø je Bon<strong>${eur(x.count?Math.round(x.total/x.count):0)}</strong></div></div>`;
+  h+='<div class="panel scroll"><table><thead><tr><th>Kategorie</th><th>Menge</th><th>Anteil</th><th>Einnahmen</th></tr></thead><tbody>'+x.cats.map(c=>`<tr><td>${esc(c.name)}</td><td>${c.q}</td><td>${x.total?Math.round(c.sum/x.total*100):0} %</td><td>${eur(c.sum)}</td></tr>`).join('')+`<tr class="tot"><td>Gesamt</td><td>${x.units}</td><td></td><td>${eur(x.total)}</td></tr></tbody></table></div>`;
+  h+=x.cats.filter(c=>c.q).map(c=>`<div class="panel scroll" style="--c:var(--${c.col||c.id})"><h3 class="cat-h">${esc(c.name)}</h3><table><thead><tr><th>Produkt</th><th>Menge</th><th>Einzelpreis</th><th>Einnahmen</th></tr></thead><tbody>${c.rows.map(r=>`<tr><td>${esc(r.n)}</td><td>${r.q}</td><td>${eur(r.p)}</td><td>${eur(r.p*r.q)}</td></tr>`).join('')}<tr class="tot"><td>Summe</td><td>${c.q}</td><td></td><td>${eur(c.sum)}</td></tr></tbody></table></div>`).join('');
+  const hrs=Object.keys(x.hours).map(Number).sort((a,b)=>a-b);
+  if(hrs.length)h+='<div class="panel"><h3 class="cat-h">Umsatz je Stunde</h3><table><tbody>'+hrs.map(k=>`<tr><td>${k}:00 bis ${k}:59 Uhr</td><td>${eur(x.hours[k])}</td></tr>`).join('')+'</tbody></table></div>';
+ }
+ h+=`<div class="panel"><h3 class="cat-h">Kassensturz</h3>
+ <div class="field"><label for="float">Wechselgeld zu Beginn (€)</label><input class="money" id="float" inputmode="decimal" value="${esc(D.float)}" placeholder="0,00"></div>
+ <div class="field"><span>Soll in der Kasse</span><b id="soll"></b></div>
+ <div class="field"><label for="counted">Gezählt (€)</label><input class="money" id="counted" inputmode="decimal" value="${esc(D.counted)}" placeholder="0,00"></div>
+ <div class="field"><span>Differenz</span><b id="diff"></b></div></div>`;
+ if(D.bons.length)h+=`<details class="panel"><summary>Alle Bons einzeln (${D.bons.length})</summary><div class="scroll"><table><tbody>${D.bons.slice().reverse().map(b=>`<tr class="${b.storno?'storno':''}"><td>Nr. ${b.nr} · ${time(b.t)} Uhr<br><span class="muted">${b.items.map(i=>i.q+'× '+esc(i.n)).join(', ')}</span></td><td>${eur(bonSum(b))}</td>${shown<0?`<td class="noprint"><button data-storno="${b.nr}">${b.storno?'Zurückholen':'Stornieren'}</button></td>`:''}</tr>`).join('')}</tbody></table></div></details>`;
+ if(shown<0){const all=STANDS.map(x=>({n:x.name,v:DB.s[x.id].bons.filter(b=>!b.storno).reduce((a,b)=>a+bonSum(b),0)}));
+  h+='<div class="panel"><h3 class="cat-h">Alle Stände auf diesem Gerät (laufender Tag)</h3><table><tbody>'+all.map(x=>`<tr><td>${esc(x.n)}</td><td>${eur(x.v)}</td></tr>`).join('')+`<tr class="tot"><td>Gesamt</td><td>${eur(all.reduce((a,x)=>a+x.v,0))}</td></tr></tbody></table></div>`}
+ const inViewer=!!window.claude;
+ h+=`<div class="row noprint"><button id="csv"${D.bons.length?'':' disabled'}>Als Excel-Datei (CSV) speichern</button><button id="copy"${D.bons.length?'':' disabled'}>Als Text kopieren</button>${inViewer?'':'<button id="print">Drucken / PDF</button>'}${shown<0?`<button class="prim" id="closeDay"${D.bons.length?'':' disabled'}>Tag abschließen</button>`:''}</div>
+ <textarea id="out" class="noprint" rows="10" style="width:100%" hidden readonly></textarea></div>`;
+ el.innerHTML=h;
+ if(openDetails&&el.querySelector('details'))el.querySelector('details').open=true;
+ renderCount();
+}
+function renderCount(){
+ const D=current(),f=parse(D.float)||0,soll=f+stats(D.bons).total,c=parse(D.counted),d=$('diff');
+ $('soll').textContent=eur(soll);d.className='';
+ if(c===null)d.textContent='–';
+ else{const v=c-soll;d.textContent=v===0?'stimmt genau':eur(v)+(v>0?' zu viel':' fehlen');d.className=v<0?'neg':'ok'}
+}
+function textReport(){
+ const D=current(),x=stats(D.bons);let s="Schlussrechnung "+stand.name+"\n"+span(D.bons)+'\n';
+ x.cats.filter(c=>c.q).forEach(c=>{s+='\n'+c.name.toUpperCase()+'\n';c.rows.forEach(r=>s+=`${r.q} × ${r.n} à ${eur(r.p)} = ${eur(r.p*r.q)}\n`);s+=`Summe ${c.name}: ${eur(c.sum)}\n`});
+ s+=`\nGESAMT: ${eur(x.total)}\nArtikel: ${x.units} · Bons: ${x.count} · Storniert: ${x.stornos}\n`;
+ const f=parse(D.float),c=parse(D.counted);
+ if(f!==null)s+=`Wechselgeld: ${eur(f)} · Soll: ${eur(f+x.total)}\n`;
+ if(c!==null)s+=`Gezählt: ${eur(c)} · Differenz: ${eur(c-(f||0)-x.total)}\n`;
+ return s;
+}
+function csvReport(){
+ const D=current(),x=stats(D.bons),m=c=>(c/100).toFixed(2).replace('.',',');
+ const r=[['Stand',stand.name],['Datum',span(D.bons)],[],['Kategorie','Produkt','Menge','Einzelpreis','Einnahmen']];
+ x.cats.forEach(c=>{c.rows.forEach(p=>r.push([c.name,p.n,p.q,m(p.p),m(p.p*p.q)]));if(c.q)r.push([c.name,'Summe',c.q,'',m(c.sum)])});
+ r.push(['Gesamt','',x.units,'',m(x.total)]);
+ return '﻿'+r.map(l=>l.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(';')).join('\r\n');
+}
+function showText(t){const o=$('out');o.value=t;o.hidden=false;o.focus();o.select()}
+async function saveCsv(){
+ const data=csvReport(),filename='schlussrechnung-'+stand.id+'-'+new Date((current().bons[0]||{t:Date.now()}).t).toLocaleDateString('sv-SE')+'.csv';
+ if(window.claude){
+  try{const d=await window.claude.use('downloads');if(!d)throw 0;await d.save({filename,data})}
+  catch(e){showText(textReport());toast('Datei nicht gespeichert. Der Text unten lässt sich kopieren.')}
+  return;
+ }
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/csv;charset=utf-8'}));a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+let onYes;
+function ask(text,yes,fn){$('mtext').textContent=text;$('myes').textContent=yes;onYes=fn;$('modal').hidden=false;$('mno').focus()}
+
+function tab(v){
+ $('viewPos').hidden=v!=='pos';$('viewRep').hidden=v!=='rep';$('viewAdm').hidden=v!=='adm';$('mbar').hidden=v!=='pos';$('wrap').classList.toggle('selling',v==='pos');
+ [['tabPos','pos'],['tabRep','rep'],['tabAdm','adm']].forEach(([id,k])=>$(id).setAttribute('aria-selected',String(v===k)));
+ $('bon').classList.remove('open');$('toast').hidden=true;
+ if(v!=='adm')unlocked=false;
+ if(v==='rep'){shown=-1;renderRep()}
+ if(v==='adm')renderAdmin();
+ window.scrollTo(0,0);
+}
+$('tabPos').onclick=()=>tab('pos');$('tabRep').onclick=()=>tab('rep');$('tabAdm').onclick=()=>tab('adm');
+$('products').onclick=e=>{const m=e.target.closest('.minus');if(m){add(m.dataset.minus,-1);return}const b=e.target.closest('.prod');if(b)add(b.dataset.id,1)};
+function buildStands(){$('stands').innerHTML=STANDS.map(x=>`<button role="tab" data-stand="${x.id}" aria-selected="${x===stand}">${esc(x.name)}</button>`).join('')}
+function selectStand(id){
+ DB.stand=id;stand=STANDS.find(x=>x.id===id);S=DB.s[id];shown=-1;$('given').value='';$('toast').hidden=true;$('modal').hidden=true;$('bon').classList.remove('open');
+ save();buildStands();buildProducts();renderPos();if(!$('viewRep').hidden)renderRep();if(!$('viewAdm').hidden)renderAdmin()}
+$('stands').onclick=e=>{const b=e.target.closest('button');if(b)selectStand(b.dataset.stand)};
+$('lines').onclick=e=>{const b=e.target.closest('button');if(b)add(b.dataset.id,Number(b.dataset.d))};
+$('cash').onclick=e=>{const b=e.target.closest('button');if(!b)return;const v=b.dataset.v==='fit'?cartTotal():b.dataset.v;$('given').value=v===''?'':(v/100).toFixed(2).replace('.',',');renderChange()};
+$('given').oninput=renderChange;
+$('done').onclick=book;
+$('clear').onclick=()=>{S.cart={};save();renderPos()};
+$('openBon').onclick=()=>{$('toast').hidden=true;$('bon').classList.add('open')};
+$('closeBon').onclick=()=>$('bon').classList.remove('open');
+$('mno').onclick=()=>$('modal').hidden=true;
+$('myes').onclick=()=>{$('modal').hidden=true;onYes&&onYes()};
+$('viewRep').addEventListener('input',e=>{if(e.target.id==='float'||e.target.id==='counted'){current()[e.target.id]=e.target.value;save();renderCount()}});
+$('viewRep').addEventListener('change',e=>{if(e.target.id==='pick'){shown=Number(e.target.value);renderRep()}});
+$('viewRep').addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.storno){const bon=S.bons.find(x=>x.nr===Number(b.dataset.storno));
+  const go=()=>{bon.storno=!bon.storno;save();renderRep()};
+  bon.storno?go():ask(`Bon Nr. ${bon.nr} über ${eur(bonSum(bon))} stornieren?`,'Stornieren',go)}
+ else if(b.id==='csv')saveCsv();
+ else if(b.id==='copy'){const t=textReport();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Kopiert')).catch(()=>showText(t))}
+ else if(b.id==='print'){const d=$('viewRep').querySelector('details');if(d)d.open=true;window.print()}
+ else if(b.id==='closeDay')ask('Tag für „'+stand.name+'“ abschließen? Die Schlussrechnung wird unter „Anzeigen“ aufbewahrt und die Kasse beginnt bei 0.','Abschließen',()=>{
+  S.archive.unshift({bons:S.bons,float:S.float,counted:S.counted});S.bons=[];S.float='';S.counted='';S.cart={};save();renderPos();shown=0;renderRep();toast('Tag abgeschlossen')});
+});
+
+/* ---------- Admin ---------- */
+let unlocked=false;
+const newId=()=>'x'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function menuChanged(){DB.menu=STANDS;rebuild();save();buildStands();buildProducts();renderPos();renderAdmin()}
+function renderAdmin(){
+ const el=$('viewAdm');
+ if(!unlocked){el.innerHTML=`<form class="panel stack" id="login" style="margin-top:12px"><label for="pw"><b>Admin-Passwort</b></label><input id="pw" type="password" autocomplete="off"><button class="prim">Öffnen</button></form>`;return}
+ let h=`<div class="stack"><p class="muted" style="margin:12px 0 0">Oben den Reiter wählen, den du bearbeiten willst. Änderungen gelten sofort.</p>
+ <div class="panel"><h3 class="cat-h">Reiter „${esc(stand.name)}“</h3>
+  <div class="field"><label for="sname">Name</label><input id="sname" data-act="sname" value="${esc(stand.name)}" maxlength="30"></div>
+  <button data-act="sdel">Diesen Reiter löschen</button>
+  <form class="addrow" data-form="stand"><input name="n" placeholder="Name des neuen Reiters" aria-label="Name des neuen Reiters" maxlength="30"><button class="prim">Reiter hinzufügen</button></form></div>`;
+ stand.cats.forEach((c,ci)=>{
+  h+=`<div class="panel" data-c="${ci}"><div class="field"><input class="grow" data-act="cname" aria-label="Name der Kategorie" value="${esc(c.name)}" maxlength="40"><button data-act="cdel">Kategorie löschen</button></div>`+
+  c.items.map((i,ii)=>`<div class="item" data-i="${ii}"><input data-act="iname" aria-label="Produktname" value="${esc(i[1])}" maxlength="60"><input class="price" data-act="iprice" aria-label="Preis in Euro" inputmode="decimal" value="${(i[3]/100).toFixed(2).replace('.',',')}"><button data-act="idel" aria-label="${esc(i[1])} löschen">✕</button><input class="sub" data-act="isub" aria-label="Zusatzzeile" placeholder="Zusatz, z. B. 0,2 l" value="${esc(i[2])}" maxlength="40"></div>`).join('')+
+  `<form class="addrow" data-form="item" data-c="${ci}"><input name="n" placeholder="Neues Produkt" aria-label="Neues Produkt" maxlength="60"><input class="price" name="p" inputmode="decimal" placeholder="Preis €" aria-label="Preis in Euro"><button class="prim">Hinzufügen</button></form></div>`});
+ h+=`<div class="panel"><form class="addrow" data-form="cat" style="margin:0"><input name="n" placeholder="Neue Kategorie" aria-label="Neue Kategorie" maxlength="40"><button class="prim">Kategorie hinzufügen</button></form></div>
+ <details class="panel" id="transfer"><summary>Auf andere Geräte übertragen</summary><p class="muted">Hier „Sortiment kopieren“, den Text verschicken, am anderen Gerät in das Feld einfügen und „Übernehmen“ tippen.</p>
+  <textarea id="menuText" rows="5" style="width:100%" aria-label="Sortiment als Text"></textarea>
+  <div class="row"><button data-act="mcopy">Sortiment kopieren</button><button data-act="mimport">Übernehmen</button><button data-act="mreset">Auf Ausgangsliste zurücksetzen</button></div></details>
+ <details class="panel"><summary>Passwort ändern</summary><form class="stack" data-form="pw" style="margin-top:10px"><input type="password" name="a" placeholder="Neues Passwort" aria-label="Neues Passwort" autocomplete="new-password"><input type="password" name="b" placeholder="Neues Passwort wiederholen" aria-label="Neues Passwort wiederholen" autocomplete="new-password"><button class="prim">Passwort speichern</button></form></details>
+ <button data-act="logout">Admin schließen</button></div>`;
+ el.innerHTML=h;
+}
+$('viewAdm').addEventListener('submit',e=>{
+ e.preventDefault();const f=e.target;
+ if(f.id==='login'){if(hash($('pw').value)===(DB.pw||START_PW)){unlocked=true;renderAdmin()}else{toast('Falsches Passwort');$('pw').value=''}return}
+ if(!unlocked)return;
+ const kind=f.dataset.form;
+ if(kind==='pw'){const a=f.elements.a.value;if(a.length<4)return toast('Mindestens 4 Zeichen');if(a!==f.elements.b.value)return toast('Die Eingaben sind verschieden');DB.pw=hash(a);save();f.reset();return toast('Passwort gespeichert')}
+ const n=f.elements.n.value.trim();if(!n)return toast('Bitte einen Namen eingeben');
+ if(kind==='stand'){const id=newId();STANDS.push({id,name:n,cats:[{id:newId(),col:'hot',name:n,items:[]}]});DB.s[id]=fresh();selectStand(id)}
+ else if(kind==='cat')stand.cats.push({id:newId(),col:COLORS[stand.cats.length%COLORS.length],name:n,items:[]});
+ else{const p=parse(f.elements.p.value);if(p===null)return toast('Bitte einen Preis eingeben, z. B. 3,50');stand.cats[f.dataset.c].items.push([newId(),n,'',p])}
+ menuChanged();toast('Hinzugefügt');
+});
+$('viewAdm').addEventListener('change',e=>{
+ const t=e.target,act=t.dataset.act;if(!unlocked||!act)return;
+ const c=stand.cats[t.closest('[data-c]')?.dataset.c],i=c&&c.items[t.closest('[data-i]')?.dataset.i],v=t.value.trim();
+ if(act==='iprice'){const p=parse(v);if(p===null){t.value=(i[3]/100).toFixed(2).replace('.',',');return toast('Ungültiger Preis')}i[3]=p}
+ else if(act==='isub')i[2]=v;
+ else if(!v){t.value=t.defaultValue;return toast('Der Name darf nicht leer sein')}
+ else if(act==='iname')i[1]=v;
+ else if(act==='cname')c.name=v;
+ else if(act==='sname')stand.name=v;
+ else return;
+ /* Liste nicht neu aufbauen, damit der Fokus im nächsten Feld bleibt */
+ t.defaultValue=t.value;DB.menu=STANDS;rebuild();save();buildStands();buildProducts();renderPos();toast('Gespeichert');
+});
+$('viewAdm').addEventListener('click',e=>{
+ const b=e.target.closest('button[data-act]');if(!b||!unlocked)return;
+ const act=b.dataset.act,ci=b.closest('[data-c]')?.dataset.c,ii=b.closest('[data-i]')?.dataset.i;
+ if(act==='logout'){unlocked=false;tab('pos')}
+ else if(act==='idel')ask(`„${stand.cats[ci].items[ii][1]}“ löschen?`,'Löschen',()=>{stand.cats[ci].items.splice(ii,1);menuChanged()});
+ else if(act==='cdel')ask(`Kategorie „${stand.cats[ci].name}“ mit allen Produkten löschen?`,'Löschen',()=>{stand.cats.splice(ci,1);menuChanged()});
+ else if(act==='sdel'){
+  if(STANDS.length<2)return toast('Der letzte Reiter kann nicht gelöscht werden');
+  if(S.bons.length)return toast('Bitte zuerst in der Schlussrechnung den Tag abschließen');
+  ask(`Reiter „${stand.name}“ löschen? Seine alten Schlussrechnungen werden dann nicht mehr angezeigt.`,'Löschen',()=>{STANDS.splice(STANDS.indexOf(stand),1);selectStand(STANDS[0].id);menuChanged()})}
+ else if(act==='mcopy'){const o=$('menuText');o.value=JSON.stringify(STANDS);o.select();(navigator.clipboard?navigator.clipboard.writeText(o.value):Promise.reject()).then(()=>toast('Kopiert')).catch(()=>toast('Bitte den markierten Text selbst kopieren'))}
+ else if(act==='mimport'){let m;try{m=JSON.parse($('menuText').value)}catch(x){}
+  if(!validMenu(m))return toast('Das ist kein vollständiger Sortiment-Text');
+  ask('Das Sortiment auf diesem Gerät durch den eingefügten Text ersetzen?','Übernehmen',()=>applyMenu(m,m))}
+ else if(act==='mreset')ask('Alle eigenen Änderungen an Reitern, Produkten und Preisen verwerfen?','Zurücksetzen',()=>applyMenu(JSON.parse(DEFAULT),null));
+});
+function applyMenu(m,stored){STANDS=m;DB.menu=stored;STANDS.forEach(x=>DB.s[x.id]=DB.s[x.id]||fresh());rebuild();selectStand(STANDS.some(x=>x.id===DB.stand)?DB.stand:STANDS[0].id);save();renderAdmin();toast('Sortiment übernommen')}
+
+load();buildStands();buildProducts();renderPos();save();
+})();
+</script>
+</body>
+</html>
