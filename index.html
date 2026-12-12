@@ -138,6 +138,8 @@ details summary{cursor:pointer;font-weight:700}
 
 <script>
 (function(){
+/* HIER die Adresse deiner Google-Web-App zwischen die Anführungszeichen einfügen (endet auf /exec) */
+const API='';
 let STANDS=[
  {id:'drinks',name:'Glühwein',cats:[
   {id:'hot',name:'Heißgetränke',items:[
@@ -237,7 +239,7 @@ const time=t=>new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-d
 const fresh=()=>({cart:{},bons:[],float:'',counted:'',archive:[]});
 const DB={stand:'drinks',s:{},menu:null,base:'',pw:''};
 let S=fresh(),canStore=true;
-function load(){try{const r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);if(validMenu(d.menu)){DB.menu=d.menu;DB.base=d.base||OLD_BASE;if(DB.base!==DEFAULT){try{const m=mergeMenu(JSON.parse(DB.base),JSON.parse(DEFAULT),DB.menu);if(validMenu(m)){DB.menu=m;DB.base=DEFAULT}}catch(e){}}STANDS=DB.menu}DB.pw=d.pw||'';Object.keys(d.s).forEach(k=>DB.s[k]=Object.assign(fresh(),d.s[k]));DB.stand=d.stand}}catch(e){canStore=false}
+function load(){try{const r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);if(validMenu(d.menu)){DB.menu=d.menu;DB.base=d.base||OLD_BASE;if(DB.base!==DEFAULT){try{const m=mergeMenu(JSON.parse(DB.base),JSON.parse(DEFAULT),DB.menu);if(validMenu(m)){DB.menu=m;DB.base=DEFAULT}}catch(e){}}STANDS=DB.menu}DB.pw=d.pw||'';DB.stamp=d.stamp||0;DB.dev=d.dev||'';DB.name=d.name||'';DB.team=d.team||'';DB.admin=d.admin||'';Object.keys(d.s).forEach(k=>DB.s[k]=Object.assign(fresh(),d.s[k]));DB.stand=d.stand}}catch(e){canStore=false}
  rebuild();STANDS.forEach(x=>DB.s[x.id]=DB.s[x.id]||fresh());stand=STANDS.find(x=>x.id===DB.stand)||STANDS[0];DB.stand=stand.id;S=DB.s[stand.id]}
 function save(){if(DB.menu&&!DB.base)DB.base=DEFAULT;try{localStorage.setItem(KEY,JSON.stringify(DB));canStore=true}catch(e){canStore=false}$('storeWarn').hidden=canStore}
 
@@ -417,6 +419,7 @@ function renderAdmin(){
   c.items.map((i,ii)=>`<div class="item" data-i="${ii}"><input data-act="iname" aria-label="Produktname" value="${esc(i[1])}" maxlength="60"><input class="price" data-act="iprice" aria-label="Preis in Euro" inputmode="decimal" value="${(i[3]/100).toFixed(2).replace('.',',')}"><button data-act="idel" aria-label="${esc(i[1])} löschen">✕</button><input class="sub" data-act="isub" aria-label="Zusatzzeile" placeholder="Zusatz, z. B. 0,2 l" value="${esc(i[2])}" maxlength="40"></div>`).join('')+
   `<form class="addrow" data-form="item" data-c="${ci}"><input name="n" placeholder="Neues Produkt" aria-label="Neues Produkt" maxlength="60"><input class="price" name="p" inputmode="decimal" placeholder="Preis €" aria-label="Preis in Euro"><button class="prim">Hinzufügen</button></form></div>`});
  h+=`<div class="panel"><form class="addrow" data-form="cat" style="margin:0"><input name="n" placeholder="Neue Kategorie" aria-label="Neue Kategorie" maxlength="40"><button class="prim">Kategorie hinzufügen</button></form></div>
+ ${API?`<div class="panel stack"><b>Für alle Geräte</b>${DB.admin?'':'<input id="adminCode" type="password" placeholder="Admin-Code aus dem Google-Skript" aria-label="Admin-Code" autocomplete="off">'}<button class="prim" id="pubBtn">Für alle veröffentlichen</button></div>`:''}
  <details class="panel" id="transfer"><summary>Auf andere Geräte übertragen</summary><p class="muted">Hier „Sortiment kopieren“, den Text verschicken, am anderen Gerät in das Feld einfügen und „Übernehmen“ tippen.</p>
   <textarea id="menuText" rows="5" style="width:100%" aria-label="Sortiment als Text"></textarea>
   <div class="row"><button data-act="mcopy">Sortiment kopieren</button><button data-act="mimport">Übernehmen</button><button data-act="mreset">Auf Ausgangsliste zurücksetzen</button></div></details>
@@ -469,6 +472,57 @@ $('viewAdm').addEventListener('click',e=>{
 function applyMenu(m,stored){STANDS=m;DB.menu=stored;DB.base=stored?DEFAULT:'';STANDS.forEach(x=>DB.s[x.id]=DB.s[x.id]||fresh());rebuild();selectStand(STANDS.some(x=>x.id===DB.stand)?DB.stand:STANDS[0].id);save();renderAdmin();toast('Sortiment übernommen')}
 
 load();buildStands();buildProducts();renderPos();save();
+/* ---------- Abgleich mit Google ---------- */
+if(!DB.dev){DB.dev=newId();save()}
+const post=async body=>{const r=await fetch(API,{method:'POST',body:JSON.stringify(body)});const j=await r.json();if(!j.ok)throw new Error(j.error||'Fehler');return j};
+const syncBox=document.createElement('div');syncBox.className='panel stack noprint';syncBox.style.marginTop='16px';
+syncBox.innerHTML='<b>Abrechnung an den Admin senden</b><input id="upName" placeholder="Dein Name" aria-label="Dein Name" maxlength="30"><input id="upTeam" type="password" placeholder="Teamcode" aria-label="Teamcode" autocomplete="off"><button id="upBtn" class="prim">Abrechnung hochladen</button>';
+syncBox.hidden=!API;$('products').after(syncBox);
+$('upName').value=DB.name||'';$('upTeam').value=DB.team||'';
+function reports(){
+ const out=[];
+ Object.entries(DB.s).forEach(([sid,d])=>[d,...d.archive].forEach(day=>{
+  if(!day.bons.length)return;
+  const st=STANDS.find(x=>x.id===sid),live=day.bons.filter(b=>!b.storno),prod={};
+  live.forEach(b=>b.items.forEach(i=>{const k=i.n+'@'+i.p;(prod[k]=prod[k]||{n:i.n,p:i.p,q:0}).q+=i.q}));
+  const f=parse(day.float),c=parse(day.counted);
+  out.push({id:DB.dev+'-'+sid+'-'+day.bons[0].t,stand:st?st.name:sid,von:day.bons[0].t,bis:day.bons[day.bons.length-1].t,
+   umsatz:live.reduce((a,b)=>a+bonSum(b),0)/100,bons:live.length,stornos:day.bons.length-live.length,
+   wechselgeld:f===null?'':f/100,gezaehlt:c===null?'':c/100,artikel:Object.values(prod).map(x=>[x.n,x.q,x.p/100])});
+ }));
+ return out;
+}
+$('upBtn').onclick=async()=>{
+ DB.name=$('upName').value.trim();DB.team=$('upTeam').value.trim();save();
+ if(!DB.name||!DB.team)return toast('Bitte Name und Teamcode eingeben');
+ const list=reports();if(!list.length)return toast('Noch keine Verkäufe zum Hochladen');
+ $('upBtn').disabled=true;
+ try{await post({action:'upload',team:DB.team,name:DB.name,reports:list});toast('Hochgeladen')}
+ catch(e){toast('Nicht hochgeladen: '+e.message)}
+ $('upBtn').disabled=false;
+};
+async function publish(){
+ const code=DB.admin||$('adminCode').value.trim();if(!code)return toast('Bitte den Admin-Code eingeben');
+ try{const j=await post({action:'publish',admin:code,menu:STANDS,pw:DB.pw});DB.admin=code;DB.stamp=j.stamp;save();toast('Für alle veröffentlicht')}
+ catch(e){DB.admin='';save();toast('Nicht veröffentlicht: '+e.message)}
+}
+$('viewAdm').addEventListener('click',e=>{if(unlocked&&e.target.id==='pubBtn')publish()});
+async function pull(){
+ if(!API||unlocked)return;
+ try{
+  const j=await(await fetch(API+'?t='+Date.now())).json();
+  if(unlocked||!j.stamp||j.stamp===DB.stamp||!validMenu(j.menu))return;
+  /* Reiter mit offenen Bons nicht wegnehmen */
+  if(STANDS.some(x=>DB.s[x.id].bons.length&&!j.menu.some(m=>m.id===x.id)))return;
+  STANDS=j.menu;DB.menu=STANDS;DB.base=DEFAULT;DB.stamp=j.stamp;DB.pw=j.pw||DB.pw;
+  STANDS.forEach(x=>DB.s[x.id]=DB.s[x.id]||fresh());rebuild();
+  stand=STANDS.find(x=>x.id===DB.stand)||STANDS[0];DB.stand=stand.id;S=DB.s[stand.id];shown=-1;
+  save();buildStands();buildProducts();renderPos();toast('Sortiment aktualisiert');
+ }catch(e){}
+}
+
+pull();setInterval(pull,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)pull()});
+
 })();
 </script>
 </body>
