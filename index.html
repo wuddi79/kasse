@@ -143,6 +143,35 @@ let STANDS=[
   {id:'hot',name:'Heißgetränke',items:[
    ['gw','Glühwein','0,2 l',350],['gws','Glühwein mit Schuss','Amaretto oder Rum',400],
    ['ep','Eierpunsch','0,2 l',450],['eps','Eierpunsch mit Sahne','0,2 l',500],
+   ['kp','Kinderpunsch','0,2 l',300],['kps','Kinderpunsch mit Schuss','0,2 l',350],['ka','Heißer Kakao','0,2 l',300],['kas','Kakao mit Schuss','0,2 l',350]]},
+  {id:'cold',name:'Bier & Softdrinks',items:[
+   ['lb',"Pott's Landbier",'0,33 l',300],['lz',"Pott's Leeze",'0,33 l',300],['lza',"Pott's Leeze alkoholfrei",'0,33 l',300],
+   ['ta','Töftes Apfel','',250],['co','Cola','',250],['tw','Töftes Wasser','',250]]},
+  {id:'shot',name:'Eierlikör & Kurze',items:[
+   ['el','Eierlikör im Waffelbecher',"Linderskamp's",200],['hp','Hubertus Pfefferminz','2 cl',200],
+   ['hj','Hubertus Johannisbeere','2 cl',200],['hk','Hubertus Kräuter','2 cl',200]]}]},
+ {id:'food',name:'Fritten',cats:[
+  {id:'food',name:'Speisen',note:'Mayo und Ketchup gratis',items:[
+   ['po','Portion Pommes','',350],['bw',"Berni's Bratwurst",'',400],['cw','Currywurst','',450],['mp','Mantaplatte','',800]]}]},
+ {id:'soup',name:'Suppe',cats:[
+  {id:'food',name:'Suppe',items:[
+   ['s1','Käsesuppe','',600],['s2','Gulaschsuppe','',700],['s3','Erbsensuppe','',600],
+   ['s4','Gyrossuppe','',700],['s5','Ofensuppe','',700],['s6','Mitternachtssuppe','',600],['s7','Kürbissuppe','',500]]}]},
+ {id:'crepes',name:'Crêpes',cats:[
+  {id:'shot',name:'Crêpes',items:[
+   ['c1','Crêpe Zimt & Zucker','',400],['c2','Crêpe Nutella','',600],['c3','Crêpe Kinderriegel','',600],
+   ['c4','Crêpe bunte Streusel','',500],['c5','Crêpe Sahne','',600],['c6','Crêpe Marmelade','',500]]},
+  {id:'waffle',name:'Waffeln',items:[['wf','Waffel','',200],['wfs','Waffel mit Sahne','',250]]}]}
+];
+const DEFAULT=JSON.stringify(STANDS),COLORS=['hot','cold','shot','food','waffle'],START_PW='dcf0309c';
+const hash=s=>{let x=2166136261;for(const ch of 'wm-kasse:'+s)x=Math.imul(x^ch.codePointAt(0),16777619)>>>0;return x.toString(16)};
+const okId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,40}$/.test(v),str=v=>typeof v==='string';
+const validMenu=m=>Array.isArray(m)&&m.length>0&&m.every(s=>s&&okId(s.id)&&str(s.name)&&Array.isArray(s.cats)&&s.cats.every(c=>c&&okId(c.id)&&str(c.name)&&(c.col===undefined||COLORS.includes(c.col))&&(c.note===undefined||str(c.note))&&Array.isArray(c.items)&&c.items.every(i=>Array.isArray(i)&&okId(i[0])&&str(i[1])&&str(i[2])&&Number.isInteger(i[3])&&i[3]>=0)));
+const OLD_BASE=JSON.stringify([
+ {id:'drinks',name:'Glühwein',cats:[
+  {id:'hot',name:'Heißgetränke',items:[
+   ['gw','Glühwein','0,2 l',350],['gws','Glühwein mit Schuss','Amaretto oder Rum',400],
+   ['ep','Eierpunsch','0,2 l',450],['eps','Eierpunsch mit Sahne','0,2 l',500],
    ['kp','Kinderpunsch','0,2 l',300],['ka','Heißer Kakao','0,2 l',300],['kas','Kakao mit Schuss','0,2 l',350]]},
   {id:'cold',name:'Bier & Softdrinks',items:[
    ['lb',"Pott's Landbier",'0,33 l',300],['lz',"Pott's Leeze",'0,33 l',300],['lza',"Pott's Leeze alkoholfrei",'0,33 l',300],
@@ -163,11 +192,38 @@ let STANDS=[
    ['c4','Crêpe bunte Streusel','',500],['c5','Crêpe Sahne','',600],['c6','Crêpe Marmelade','',500]]}]},
  {id:'waffle',name:'Waffeln',cats:[
   {id:'waffle',name:'Waffeln',items:[['wf','Waffel','',200],['wfs','Waffel mit Sahne','',250]]}]}
-];
-const DEFAULT=JSON.stringify(STANDS),COLORS=['hot','cold','shot','food','waffle'],START_PW='dcf0309c';
-const hash=s=>{let x=2166136261;for(const ch of 'wm-kasse:'+s)x=Math.imul(x^ch.codePointAt(0),16777619)>>>0;return x.toString(16)};
-const okId=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,40}$/.test(v),str=v=>typeof v==='string';
-const validMenu=m=>Array.isArray(m)&&m.length>0&&m.every(s=>s&&okId(s.id)&&str(s.name)&&Array.isArray(s.cats)&&s.cats.every(c=>c&&okId(c.id)&&str(c.name)&&(c.col===undefined||COLORS.includes(c.col))&&(c.note===undefined||str(c.note))&&Array.isArray(c.items)&&c.items.every(i=>Array.isArray(i)&&okId(i[0])&&str(i[1])&&str(i[2])&&Number.isInteger(i[3])&&i[3]>=0)));
+]);
+/* Drei-Wege-Abgleich: Änderungen aus dem Admin bleiben, neue Standardwerte aus der Datei kommen dazu */
+function flat(m){const st={},ca={},it={};m.forEach(s=>{st[s.id]=s;s.cats.forEach(c=>{const k=s.id+'/'+c.id;ca[k]=c;c.items.forEach(i=>it[i[0]]={a:i})})});return{st,ca,it}}
+function mergeMenu(base,def,user){
+ const B=flat(base),D=flat(def),U=flat(user),out=[];
+ const pick=(u,b,d)=>(u!==b)?u:d;
+ const sids=[...def.map(s=>s.id),...user.filter(s=>!D.st[s.id]).map(s=>s.id)];
+ sids.forEach(sid=>{
+  const d=D.st[sid],u=U.st[sid],b=B.st[sid];
+  if(d&&b&&!u)return;
+  const name=d?(u&&b?pick(u.name,b.name,d.name):d.name):u.name;
+  const keys=[...(d?d.cats.map(c=>sid+'/'+c.id):[]),...(u?u.cats.map(c=>sid+'/'+c.id).filter(k=>!D.ca[k]):[])];
+  const cats=[];
+  keys.forEach(k=>{
+   const dc=D.ca[k],uc=U.ca[k],bc=B.ca[k];
+   if(dc&&bc&&!uc)return;
+   const src=dc||uc,both=dc&&uc&&bc;
+   const c={id:src.id,name:dc?(both?pick(uc.name,bc.name,dc.name):dc.name):uc.name,col:dc?(both?pick(uc.col,bc.col,dc.col):dc.col):uc.col,note:dc?(both?pick(uc.note,bc.note,dc.note):dc.note):uc.note,items:[]};
+   const ids=[...(dc?dc.items.map(i=>i[0]):[]),...(uc?uc.items.map(i=>i[0]).filter(id=>!D.it[id]):[])];
+   ids.forEach(id=>{
+    const di=D.it[id],ui=U.it[id],bi=B.it[id];
+    if(di){if(bi&&!ui)return;const a=di.a.slice();if(ui&&bi)[1,2,3].forEach(f=>{a[f]=pick(ui.a[f],bi.a[f],di.a[f])});c.items.push(a)}
+    else if(ui){if(bi&&[1,2,3].every(f=>ui.a[f]===bi.a[f]))return;c.items.push(ui.a)}
+   });
+   if(!dc&&bc&&!c.items.length)return;
+   cats.push(c);
+  });
+  if(!d&&b&&!cats.length)return;
+  out.push({id:sid,name,cats});
+ });
+ return JSON.parse(JSON.stringify(out));
+}
 let P={},stand=STANDS[0];
 function rebuild(){P={};STANDS.forEach(s=>s.cats.forEach(c=>c.items.forEach(i=>P[i[0]]={id:i[0],n:i[1],s:i[2],p:i[3],c:c.id})))}
 const $=id=>document.getElementById(id);
@@ -179,11 +235,11 @@ const day=t=>new Date(t).toLocaleDateString('de-DE',{weekday:'short',day:'2-digi
 const time=t=>new Date(t).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
 
 const fresh=()=>({cart:{},bons:[],float:'',counted:'',archive:[]});
-const DB={stand:'drinks',s:{},menu:null,pw:''};
+const DB={stand:'drinks',s:{},menu:null,base:'',pw:''};
 let S=fresh(),canStore=true;
-function load(){try{const r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);if(validMenu(d.menu))STANDS=DB.menu=d.menu;DB.pw=d.pw||'';Object.keys(d.s).forEach(k=>DB.s[k]=Object.assign(fresh(),d.s[k]));DB.stand=d.stand}}catch(e){canStore=false}
+function load(){try{const r=localStorage.getItem(KEY);if(r){const d=JSON.parse(r);if(validMenu(d.menu)){DB.menu=d.menu;DB.base=d.base||OLD_BASE;if(DB.base!==DEFAULT){try{const m=mergeMenu(JSON.parse(DB.base),JSON.parse(DEFAULT),DB.menu);if(validMenu(m)){DB.menu=m;DB.base=DEFAULT}}catch(e){}}STANDS=DB.menu}DB.pw=d.pw||'';Object.keys(d.s).forEach(k=>DB.s[k]=Object.assign(fresh(),d.s[k]));DB.stand=d.stand}}catch(e){canStore=false}
  rebuild();STANDS.forEach(x=>DB.s[x.id]=DB.s[x.id]||fresh());stand=STANDS.find(x=>x.id===DB.stand)||STANDS[0];DB.stand=stand.id;S=DB.s[stand.id]}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(DB));canStore=true}catch(e){canStore=false}$('storeWarn').hidden=canStore}
+function save(){if(DB.menu&&!DB.base)DB.base=DEFAULT;try{localStorage.setItem(KEY,JSON.stringify(DB));canStore=true}catch(e){canStore=false}$('storeWarn').hidden=canStore}
 
 /* ---------- Kasse ---------- */
 const cartTotal=()=>Object.entries(S.cart).reduce((a,[id,q])=>a+(P[id]?P[id].p*q:0),0);
@@ -410,7 +466,7 @@ $('viewAdm').addEventListener('click',e=>{
   ask('Das Sortiment auf diesem Gerät durch den eingefügten Text ersetzen?','Übernehmen',()=>applyMenu(m,m))}
  else if(act==='mreset')ask('Alle eigenen Änderungen an Reitern, Produkten und Preisen verwerfen?','Zurücksetzen',()=>applyMenu(JSON.parse(DEFAULT),null));
 });
-function applyMenu(m,stored){STANDS=m;DB.menu=stored;STANDS.forEach(x=>DB.s[x.id]=DB.s[x.id]||fresh());rebuild();selectStand(STANDS.some(x=>x.id===DB.stand)?DB.stand:STANDS[0].id);save();renderAdmin();toast('Sortiment übernommen')}
+function applyMenu(m,stored){STANDS=m;DB.menu=stored;DB.base=stored?DEFAULT:'';STANDS.forEach(x=>DB.s[x.id]=DB.s[x.id]||fresh());rebuild();selectStand(STANDS.some(x=>x.id===DB.stand)?DB.stand:STANDS[0].id);save();renderAdmin();toast('Sortiment übernommen')}
 
 load();buildStands();buildProducts();renderPos();save();
 })();
