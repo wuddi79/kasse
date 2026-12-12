@@ -109,7 +109,6 @@ details summary{cursor:pointer;font-weight:700}
  <h1>Weihnachtsmarkt <span>Kasse</span></h1>
  <nav role="tablist">
   <button id="tabPos" role="tab" aria-selected="true">Kasse</button>
-  <button id="tabRep" role="tab" aria-selected="false">Schlussrechnung</button>
   <button id="tabAdm" role="tab" aria-selected="false">Admin</button>
  </nav>
 </header>
@@ -144,7 +143,7 @@ let STANDS=[
   {id:'hot',name:'Heißgetränke',items:[
    ['gw','Glühwein','0,2 l',350],['gws','Glühwein mit Schuss','Amaretto oder Rum',400],
    ['ep','Eierpunsch','0,2 l',450],['eps','Eierpunsch mit Sahne','0,2 l',500],
-   ['kp','Kinderpunsch','0,2 l',300],['kps','Kinderpunsch mit Schuss','0,2 l',350],['ka','Heißer Kakao','0,2 l',200],['kas','Kakao mit Schuss','0,2 l',350]]},
+   ['kp','Kinderpunsch','0,2 l',300],['ka','Heißer Kakao','0,2 l',300],['kas','Kakao mit Schuss','0,2 l',350]]},
   {id:'cold',name:'Bier & Softdrinks',items:[
    ['lb',"Pott's Landbier",'0,33 l',300],['lz',"Pott's Leeze",'0,33 l',300],['lza',"Pott's Leeze alkoholfrei",'0,33 l',300],
    ['ta','Töftes Apfel','',250],['co','Cola','',250],['tw','Töftes Wasser','',250]]},
@@ -161,7 +160,8 @@ let STANDS=[
  {id:'crepes',name:'Crêpes',cats:[
   {id:'shot',name:'Crêpes',items:[
    ['c1','Crêpe Zimt & Zucker','',400],['c2','Crêpe Nutella','',600],['c3','Crêpe Kinderriegel','',600],
-   ['c4','Crêpe bunte Streusel','',500],['c5','Crêpe Sahne','',600],['c6','Crêpe Marmelade','',500]]},
+   ['c4','Crêpe bunte Streusel','',500],['c5','Crêpe Sahne','',600],['c6','Crêpe Marmelade','',500]]}]},
+ {id:'waffle',name:'Waffeln',cats:[
   {id:'waffle',name:'Waffeln',items:[['wf','Waffel','',200],['wfs','Waffel mit Sahne','',250]]}]}
 ];
 const DEFAULT=JSON.stringify(STANDS),COLORS=['hot','cold','shot','food','waffle'],START_PW='dcf0309c';
@@ -241,7 +241,7 @@ const span=bons=>{if(!bons.length)return day(Date.now());const a=day(bons[0].t),
 function renderRep(){
  const D=current(),x=stats(D.bons),el=$('viewRep');
  const openDetails=el.querySelector('details')?.open;
- let h='<div class="stack">';
+ let h='<div class="stack"><button id="toAdmin" class="noprint" style="align-self:flex-start;margin-top:8px">‹ Zurück zum Admin</button>';
  if(S.archive.length)h+=`<div class="field noprint"><label for="pick">Anzeigen</label><select id="pick"><option value="-1">Laufender Tag</option>${S.archive.map((a,i)=>`<option value="${i}"${i===shown?' selected':''}>${esc(span(a.bons))} · ${eur(stats(a.bons).total)}</option>`).join('')}</select></div>`;
  h+=`<h2 style="margin-bottom:0">Schlussrechnung ${esc(stand.name)} · ${esc(span(D.bons))}</h2>`;
  if(!x.count&&!D.bons.length)h+='<div class="panel">Noch keine Verkäufe. Sobald du an der Kasse „Fertig“ tippst, erscheinen sie hier.</div>';
@@ -303,15 +303,16 @@ let onYes;
 function ask(text,yes,fn){$('mtext').textContent=text;$('myes').textContent=yes;onYes=fn;$('modal').hidden=false;$('mno').focus()}
 
 function tab(v){
+ if(v==='rep'&&!unlocked)v='adm';
  $('viewPos').hidden=v!=='pos';$('viewRep').hidden=v!=='rep';$('viewAdm').hidden=v!=='adm';$('mbar').hidden=v!=='pos';$('wrap').classList.toggle('selling',v==='pos');
- [['tabPos','pos'],['tabRep','rep'],['tabAdm','adm']].forEach(([id,k])=>$(id).setAttribute('aria-selected',String(v===k)));
+ [['tabPos','pos'],['tabAdm','adm']].forEach(([id,k])=>$(id).setAttribute('aria-selected',String(k==='adm'?v!=='pos':v===k)));
  $('bon').classList.remove('open');$('toast').hidden=true;
- if(v!=='adm')unlocked=false;
+ if(v==='pos')unlocked=false;
  if(v==='rep'){shown=-1;renderRep()}
  if(v==='adm')renderAdmin();
  window.scrollTo(0,0);
 }
-$('tabPos').onclick=()=>tab('pos');$('tabRep').onclick=()=>tab('rep');$('tabAdm').onclick=()=>tab('adm');
+$('tabPos').onclick=()=>tab('pos');$('tabAdm').onclick=()=>tab('adm');
 $('products').onclick=e=>{const m=e.target.closest('.minus');if(m){add(m.dataset.minus,-1);return}const b=e.target.closest('.prod');if(b)add(b.dataset.id,1)};
 function buildStands(){$('stands').innerHTML=STANDS.map(x=>`<button role="tab" data-stand="${x.id}" aria-selected="${x===stand}">${esc(x.name)}</button>`).join('')}
 function selectStand(id){
@@ -334,6 +335,7 @@ $('viewRep').addEventListener('click',e=>{
  if(b.dataset.storno){const bon=S.bons.find(x=>x.nr===Number(b.dataset.storno));
   const go=()=>{bon.storno=!bon.storno;save();renderRep()};
   bon.storno?go():ask(`Bon Nr. ${bon.nr} über ${eur(bonSum(bon))} stornieren?`,'Stornieren',go)}
+ else if(b.id==='toAdmin')tab('adm');
  else if(b.id==='csv')saveCsv();
  else if(b.id==='copy'){const t=textReport();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Kopiert')).catch(()=>showText(t))}
  else if(b.id==='print'){const d=$('viewRep').querySelector('details');if(d)d.open=true;window.print()}
@@ -348,7 +350,8 @@ function menuChanged(){DB.menu=STANDS;rebuild();save();buildStands();buildProduc
 function renderAdmin(){
  const el=$('viewAdm');
  if(!unlocked){el.innerHTML=`<form class="panel stack" id="login" style="margin-top:12px"><label for="pw"><b>Admin-Passwort</b></label><input id="pw" type="password" autocomplete="off"><button class="prim">Öffnen</button></form>`;return}
- let h=`<div class="stack"><p class="muted" style="margin:12px 0 0">Oben den Reiter wählen, den du bearbeiten willst. Änderungen gelten sofort.</p>
+ let h=`<div class="stack"><button class="prim" data-act="rep" style="margin-top:12px">Schlussrechnung ansehen</button>
+ <p class="muted" style="margin:0">Oben den Reiter wählen, den du bearbeiten willst. Änderungen gelten sofort.</p>
  <div class="panel"><h3 class="cat-h">Reiter „${esc(stand.name)}“</h3>
   <div class="field"><label for="sname">Name</label><input id="sname" data-act="sname" value="${esc(stand.name)}" maxlength="30"></div>
   <button data-act="sdel">Diesen Reiter löschen</button>
@@ -394,6 +397,7 @@ $('viewAdm').addEventListener('click',e=>{
  const b=e.target.closest('button[data-act]');if(!b||!unlocked)return;
  const act=b.dataset.act,ci=b.closest('[data-c]')?.dataset.c,ii=b.closest('[data-i]')?.dataset.i;
  if(act==='logout'){unlocked=false;tab('pos')}
+ else if(act==='rep')tab('rep')
  else if(act==='idel')ask(`„${stand.cats[ci].items[ii][1]}“ löschen?`,'Löschen',()=>{stand.cats[ci].items.splice(ii,1);menuChanged()});
  else if(act==='cdel')ask(`Kategorie „${stand.cats[ci].name}“ mit allen Produkten löschen?`,'Löschen',()=>{stand.cats.splice(ci,1);menuChanged()});
  else if(act==='sdel'){
